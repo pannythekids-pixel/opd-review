@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="OPD Review">
+<meta name="theme-color" content="#0f3d3e">
+<title>สมุด Review OPD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f1ea;--card:#fff;--ink:#1d2424;--muted:#6b7473;--line:#e3ded3;--brand:#0f3d3e;--brand2:#14605f;--accent:#c4552b;--ok:#2f7d4f;--chip:#eef3f2}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Thai',system-ui,sans-serif;font-size:15px;-webkit-text-size-adjust:100%}
+button,input,textarea,select{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:20;background:var(--brand);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px}
+.top{display:flex;align-items:center;gap:10px;max-width:960px;margin:0 auto}
+.top h1{font-size:18px;margin:0;flex:1;font-weight:600;letter-spacing:.2px}
+.iconbtn{background:rgba(255,255,255,.12);border:0;border-radius:10px;color:#fff;padding:6px 10px;cursor:pointer}
+#saveState{font-size:12px;opacity:.85}
+main{max-width:960px;margin:0 auto;padding:12px 12px 80px}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.datebox{display:flex;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.datebox button{border:0;background:none;padding:8px 12px;cursor:pointer;font-size:16px}
+.datebox input{border:0;padding:8px 4px;background:none;min-width:140px}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;flex:1;min-width:280px}
+.seg button{flex:1;border:0;background:none;border-radius:9px;padding:6px 8px;cursor:pointer;line-height:1.25}
+.seg button small{display:block;font-size:11px;color:var(--muted)}
+.seg button.on{background:var(--brand);color:#fff}
+.seg button.on small{color:#cfe3e1}
+.tabs{display:flex;gap:6px;margin:4px 0 12px}
+.tabs button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 14px;cursor:pointer}
+.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.drop{border:2px dashed #c9c2b3;border-radius:14px;background:#fbfaf6;padding:14px;text-align:center;margin-bottom:12px}
+.drop.hot{border-color:var(--brand2);background:#eef6f5}
+.btn{border:0;border-radius:10px;padding:9px 14px;cursor:pointer;background:var(--brand);color:#fff;font-weight:500}
+.btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.btn.warn{background:var(--accent)}
+.btn:disabled{opacity:.5}
+.hint{color:var(--muted);font-size:13px;margin-top:6px}
+.imgs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.imgs a{font-size:13px;background:var(--chip);border-radius:8px;padding:4px 10px;color:var(--brand);text-decoration:none}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px}
+.panel h3{margin:0 0 8px;font-size:15px}
+.preview{max-width:100%;max-height:260px;border-radius:10px;display:block;margin:0 auto 10px}
+table.rv{width:100%;border-collapse:collapse;font-size:14px}
+table.rv td,table.rv th{border-bottom:1px solid var(--line);padding:4px}
+table.rv th{text-align:left;color:var(--muted);font-weight:500;font-size:12px}
+table.rv input[type=text]{width:100%;border:1px solid transparent;border-radius:6px;padding:4px;background:#faf8f3}
+table.rv input[type=text]:focus{border-color:var(--brand2);outline:0;background:#fff}
+details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:8px}
+pre.raw{white-space:pre-wrap;font-size:12px;background:#faf8f3;padding:8px;border-radius:8px;max-height:200px;overflow:auto}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
+.filters .chip{font-size:13px}
+.count{color:var(--muted);font-size:13px;margin-left:auto}
+.case{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px;border-left:5px solid var(--line)}
+.case.flagged{border-left-color:var(--accent)}
+.case.done{opacity:.6;border-left-color:var(--ok)}
+.chead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ord{font-weight:700;color:var(--muted);min-width:22px}
+.hn{font-weight:700;letter-spacing:.5px;cursor:pointer;font-variant-numeric:tabular-nums}
+.nm{font-weight:500}
+.age{color:var(--muted);font-size:13px}
+.chead .sp{flex:1}
+.mini{border:0;background:none;color:var(--muted);cursor:pointer;font-size:13px;padding:2px 4px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.chip{border:1px solid var(--line);background:var(--chip);border-radius:999px;padding:3px 10px;font-size:12.5px;cursor:pointer;user-select:none}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:640px){.fields{grid-template-columns:1fr}}
+.fields label{font-size:12px;color:var(--muted);display:block;margin-bottom:2px}
+.fields textarea{width:100%;min-height:58px;border:1px solid var(--line);border-radius:10px;padding:8px;resize:vertical;background:#fdfcf9;line-height:1.45}
+.fields textarea:focus{outline:0;border-color:var(--brand2);background:#fff}
+.cfoot{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:13px;color:var(--muted)}
+.cfoot label{display:flex;align-items:center;gap:4px;cursor:pointer}
+.hist{background:#f6f3ec;border-radius:10px;padding:6px 10px;font-size:13px;margin-top:6px}
+.hist div{margin:3px 0}
+.empty{text-align:center;color:var(--muted);padding:30px 10px}
+.pgroup{margin-bottom:14px}
+.pgroup h4{margin:0 0 6px;font-size:14px;color:var(--brand2);cursor:pointer}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:12px;font-size:14px;z-index:50;opacity:0;transition:.25s;pointer-events:none;max-width:90vw}
+.toast.show{opacity:1}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;align-items:center;justify-content:center;z-index:40;padding:16px}
+.modal.show{display:flex}
+.modal .box{background:var(--card);border-radius:16px;padding:18px;width:100%;max-width:420px}
+.modal input{width:100%;padding:9px;border:1px solid var(--line);border-radius:10px;margin:4px 0 10px}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid #fff;border-right-color:transparent;border-radius:50%;animation:s .8s linear infinite;vertical-align:-2px}
+@keyframes s{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>📋 สมุด Review OPD</h1>
+    <span id="saveState"></span>
+    <button class="iconbtn" onclick="openSettings()" aria-label="ตั้งค่า">⚙︎</button>
+  </div>
+</header>
+
+<main>
+  <div class="bar">
+    <div class="datebox">
+      <button onclick="shiftWeek(-7)" aria-label="สัปดาห์ก่อน">‹</button>
+      <input type="date" id="date" onchange="setDate(this.value)">
+      <button onclick="shiftWeek(7)" aria-label="สัปดาห์ถัดไป">›</button>
+    </div>
+    <div class="seg" id="clinicSeg"></div>
+  </div>
+
+  <div class="tabs">
+    <button id="tabList" class="on" onclick="setTab('list')">List เคส</button>
+    <button id="tabPending" onclick="setTab('pending')">⏳ ค้างอยู่</button>
+  </div>
+
+  <section id="viewList">
+    <div class="drop" id="drop">
+      <button class="btn" onclick="document.getElementById('file').click()">📷 ถ่าย / เลือกรูปตาราง</button>
+      <input type="file" id="file" accept="image/*" hidden onchange="handleFile(this.files[0]);this.value=''">
+      <div class="hint">หรือกด Ctrl/⌘+V เพื่อวางรูป · ลากไฟล์มาวางตรงนี้ก็ได้</div>
+    </div>
+
+    <div id="review"></div>
+    <div class="imgs" id="imgs"></div>
+
+    <div class="filters" id="filters"></div>
+    <div id="cases"></div>
+    <button class="btn ghost" onclick="addManual()">＋ เพิ่มเคสเอง</button>
+  </section>
+
+  <section id="viewPending" hidden>
+    <div id="pending"></div>
+  </section>
+</main>
+
+<div class="modal" id="settings">
+  <div class="box">
+    <h3 style="margin-top:0">ตั้งค่า</h3>
+    <label>Apps Script Web app URL</label>
+    <input id="cfgUrl" placeholder="https://script.google.com/macros/s/.../exec">
+    <label>PIN</label>
+    <input id="cfgPin" type="password" placeholder="PIN ที่ตั้งไว้ใน Code.gs">
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn ghost" onclick="closeSettings()">ยกเลิก</button>
+      <button class="btn" onclick="saveSettings()">บันทึก</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= ค่าตั้งต้น ================= */
+const CLINICS = {
+  in:  { label: 'ในเวลา',  sub: 'พุธ 10:00–12:00 · OPD 200' },
+  out: { label: 'นอกเวลา', sub: 'พุธ 16:30–19:30 · ศ.หัวใจ ชั้น 4' },
+};
+const IMG_MAX_SIDE = 1800;   // px ด้านยาวสุด — ชัดพอสำหรับ OCR
+const IMG_QUALITY  = 0.82;   // JPEG quality
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('opdr_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('opdr_' + k, JSON.stringify(v)); } catch (e) {} },
+};
+const state = {
+  cfg: store.get('cfg', { url: '', pin: '' }),
+  date: nextWednesday(),
+  clinic: store.get('clinic', 'in'),
+  tab: 'list',
+  flags: store.get('flags', []),
+  cases: [], images: [],
+  filter: 'all',
+  review: null,
+};
+
+/* ================= utils ================= */
+function pad(n) { return String(n).padStart(2, '0'); }
+function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function nextWednesday() { const d = new Date(); d.setDate(d.getDate() + ((3 - d.getDay() + 7) % 7)); return ymd(d); }
+function thaiDate(s) {
+  const [y, m, d] = s.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: '2-digit' });
+}
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function toast(msg, ms = 2200) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); }
+let pendingSaves = 0;
+function saveState(delta) {
+  pendingSaves += delta;
+  document.getElementById('saveState').innerHTML = pendingSaves > 0 ? '<span class="spin"></span> กำลังบันทึก' : '✓ บันทึกแล้ว';
+}
+
+async function api(action, payload = {}) {
+  if (!state.cfg.url) { openSettings(); throw new Error('ยังไม่ได้ตั้งค่า URL'); }
+  const res = await fetch(state.cfg.url, { method: 'POST', body: JSON.stringify({ action, pin: state.cfg.pin, ...payload }) });
+  const j = await res.json();
+  if (!j.ok) throw new Error(j.error || 'เกิดข้อผิดพลาด');
+  return j.data;
+}
+
+/* ================= OCR parser ================= */
+function parseOcr(text) {
+  const PREFIX = /^(นางสาว|นาง|นาย|น\s*\.\s*ส\s*\.?|ด\s*\.\s*ช\s*\.?|ด\s*\.\s*ญ\s*\.?|เด็กชาย|เด็กหญิง|พระ|ว่าที่|Mr\.?|Mrs\.?|Ms\.?|Miss)/i;
+  const HEADER = /^(HN|ชื่อ|ชื่อผู้ป่วย|อายุ|ลำดับ|ที่)$/i;
+  const hns = [], names = [], ages = [];
+  let date = '', lastWasName = false;
+  const lines = String(text || '').split(/\r?\n/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  for (let line of lines) {
+    const dm = line.match(/(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{4})/);
+    if (dm) {
+      let y = +dm[3]; if (y > 2400) y -= 543;
+      if (!date) date = `${y}-${pad(dm[2])}-${pad(dm[1])}`;
+      line = line.replace(dm[0], ' ');
+    }
+    let gotName = false;
+    line = line.replace(/\b\d{6,10}\b/g, m => { hns.push(m); return ' '; });
+    line = line.replace(/(\d{1,3})\s*ป[ีิ]?(?![ก-๙])/g, (m, a) => { ages.push(a); return ' '; });
+    if (/^\d{1,3}$/.test(line.trim())) { ages.push(line.trim()); line = ''; }
+    const rest = line.replace(/[|│]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (rest && /[ก-๙A-Za-z]/.test(rest) && !HEADER.test(rest) && !/^(HN|ชื่อผู้ป่วย|อายุ)(\s|$)/i.test(rest)) {
+      if (PREFIX.test(rest)) { names.push(rest); gotName = true; }
+      else if (lastWasName && names.length && /^[ก-๙]+$/.test(rest) && rest.length <= 12) { names[names.length - 1] += rest; gotName = true; }
+    }
+    lastWasName = gotName;
+  }
+  const n = Math.max(hns.length, names.length), rows = [];
+  for (let i = 0; i < n; i++) rows.push({ hn: hns[i] || '', name: (names[i] || '').replace(/\s*\.\s*/g, '.'), age: ages[i] || '', use: true });
+  return { date, rows };
+}
+
+/* ================= รูป: ย่อ + อัปโหลด ================= */
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, IMG_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+      ctx.imageSmoothingQuality = 'high'; ctx.drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      c.toBlob(b => b ? resolve(b) : reject(new Error('ย่อรูปไม่สำเร็จ')), 'image/jpeg', IMG_QUALITY);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('เปิดรูปไม่ได้ (ลองใช้ JPG/PNG)')); };
+    img.src = url;
+  });
+}
+function blobToBase64(b) {
+  return new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(b); });
+}
+
+async function handleFile(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  if (!state.cfg.url) return openSettings();
+  let blob;
+  try { blob = await compressImage(file); } catch (e) { return toast(e.message); }
+  const previewUrl = URL.createObjectURL(blob);
+  const kb = Math.round(blob.size / 1024);
+  state.review = { previewUrl, kb, loading: true, rows: [], text: '', date: '', clinic: state.clinic, forDate: state.date };
+  renderReview();
+  try {
+    const data = await api('uploadImage', { date: state.date, clinic: state.clinic, mime: 'image/jpeg', imageBase64: await blobToBase64(blob) });
+    const parsed = parseOcr(data.text);
+    Object.assign(state.review, { loading: false, rows: parsed.rows, text: data.text, date: parsed.date, imageId: data.fileId, ocrError: data.ocrError });
+    state.images.push({ fileId: data.fileId, url: data.url });
+    renderImages();
+  } catch (e) {
+    Object.assign(state.review, { loading: false, error: e.message });
+  }
+  renderReview();
+}
+
+/* ================= Review OCR ================= */
+function renderReview() {
+  const el = document.getElementById('review'), r = state.review;
+  if (!r) { el.innerHTML = ''; return; }
+  let body = '';
+  if (r.loading) body = '<p><span class="spin" style="border-color:var(--brand);border-right-color:transparent"></span> กำลังอัปโหลดและอ่านตาราง…</p>';
+  else if (r.error) body = `<p style="color:var(--accent)">⚠️ ${esc(r.error)}</p>`;
+  else {
+    const dateWarn = r.date && r.date !== r.forDate
+      ? `<p style="color:var(--accent);font-size:13px">ในรูปเป็นวันที่ ${thaiDate(r.date)} แต่ตอนนี้เลือกวันที่ ${thaiDate(r.forDate)} อยู่ <button class="mini" style="color:var(--brand2)" onclick="useOcrDate()">ใช้วันที่ตามรูป</button></p>` : '';
+    body = dateWarn + (r.ocrError ? `<p style="color:var(--accent);font-size:13px">OCR ไม่สำเร็จ: ${esc(r.ocrError)}</p>` : '') +
+      `<p class="hint" style="margin-top:0">อ่านได้ ${r.rows.length} เคส — แก้ตรงที่ผิดได้เลย แล้วกดเพิ่มเข้า list</p>
+      <table class="rv"><tr><th></th><th>HN</th><th>ชื่อ</th><th>อายุ</th></tr>
+      ${r.rows.map((x, i) => `<tr>
+        <td><input type="checkbox" ${x.use ? 'checked' : ''} onchange="state.review.rows[${i}].use=this.checked"></td>
+        <td><input type="text" inputmode="numeric" value="${esc(x.hn)}" oninput="state.review.rows[${i}].hn=this.value"></td>
+        <td><input type="text" value="${esc(x.name)}" oninput="state.review.rows[${i}].name=this.value"></td>
+        <td style="width:60px"><input type="text" inputmode="numeric" value="${esc(x.age)}" oninput="state.review.rows[${i}].age=this.value"></td></tr>`).join('')}
+      </table>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button class="btn" onclick="confirmReview()">✓ เพิ่มเข้า list</button>
+        <button class="btn ghost" onclick="addReviewRow()">＋ แถว</button>
+        <button class="btn ghost" onclick="state.review=null;renderReview()">ปิด</button>
+      </div>
+      <details><summary>ดูข้อความที่ OCR อ่านได้</summary><pre class="raw">${esc(r.text || '(ว่าง)')}</pre></details>`;
+  }
+  el.innerHTML = `<div class="panel"><h3>รูปตาราง <span class="hint">(${r.kb} KB)</span></h3>
+    <img class="preview" src="${r.previewUrl}" alt="ตาราง">${body}</div>`;
+}
+function addReviewRow() { state.review.rows.push({ hn: '', name: '', age: '', use: true }); renderReview(); }
+async function useOcrDate() {
+  state.review.forDate = state.review.date;
+  await setDate(state.review.date, true);
+  renderReview();
+}
+async function confirmReview() {
+  const r = state.review;
+  const cases = r.rows.filter(x => x.use && (x.hn.trim() || x.name.trim())).map(x => ({ hn: x.hn.trim(), name: x.name.trim(), age: x.age.trim() }));
+  if (!cases.length) return toast('ไม่มีเคสที่เลือก');
+  try {
+    const res = await api('addCases', { date: r.forDate, clinic: r.clinic, cases, imageId: r.imageId });
+    toast(`เพิ่ม ${res.added} เคส` + (res.skipped ? ` (ข้าม HN ซ้ำ ${res.skipped})` : ''));
+    state.review = null; renderReview();
+    await load();
+  } catch (e) { toast('⚠️ ' + e.message); }
+}
+
+/* ================= โหลด / แสดง list ================= */
+async function load() {
+  document.getElementById('cases').innerHTML = '<div class="empty"><span class="spin" style="border-color:var(--brand);border-right-color:transparent"></span> กำลังโหลด…</div>';
+  try {
+    const data = await api('list', { date: state.date, clinic: state.clinic });
+    state.cases = data.cases; state.images = data.images;
+  } catch (e) {
+    state.cases = []; state.images = [];
+    document.getElementById('cases').innerHTML = `<div class="empty">⚠️ ${esc(e.message)}</div>`;
+    return;
+  }
+  renderImages(); renderFilters(); renderCases();
+}
+function renderImages() {
+  document.getElementById('imgs').innerHTML = state.images.map((im, i) => `<a href="${esc(im.url)}" target="_blank" rel="noopener">🖼 รูปตาราง ${i + 1}</a>`).join('');
+}
+function flagMap() { return Object.fromEntries(state.flags.map(f => [f.key, f])); }
+function caseFlags(c) { return String(c.flags || '').split(',').filter(Boolean); }
+
+function renderFilters() {
+  const counts = {}; let flagged = 0;
+  state.cases.forEach(c => { const fs = caseFlags(c); if (fs.length && c.done !== 'true') flagged++; fs.forEach(f => counts[f] = (counts[f] || 0) + 1); });
+  const chip = (key, label) => `<span class="chip ${state.filter === key ? 'on' : ''}" onclick="state.filter='${key}';renderFilters();renderCases()">${label}</span>`;
+  document.getElementById('filters').innerHTML =
+    chip('all', 'ทั้งหมด') + chip('flagged', `มีประเด็น (${flagged})`) +
+    state.flags.filter(f => counts[f.key]).map(f => chip(f.key, `${f.emoji} ${counts[f.key]}`)).join('') +
+    `<span class="count">${state.cases.length} เคส</span>`;
+}
+
+function caseCard(c, opts = {}) {
+  const fs = caseFlags(c), fm = flagMap();
+  const hist = (c.history || []).length ? `<details class="hist"><summary>🕘 เคยบันทึกไว้ ${c.history.length} ครั้ง</summary>
+      ${c.history.map(h => `<div><b>${thaiDate(h.date)}</b> ${CLINICS[h.clinic]?.label || ''} ${caseFlags(h).map(k => fm[k]?.emoji || '').join('')}
+      ${h.note ? `<br>Note: ${esc(h.note)}` : ''}${h.plan ? `<br>Plan: ${esc(h.plan)}` : ''}</div>`).join('')}</details>` : '';
+  return `<div class="case ${fs.length ? 'flagged' : ''} ${c.done === 'true' ? 'done' : ''}" id="c_${c.id}">
+    <div class="chead">
+      <span class="ord">${esc(c.order)}</span>
+      <span class="hn" title="แตะเพื่อคัดลอก" onclick="copyHN('${esc(c.hn)}')">${esc(c.hn) || '—'}</span>
+      <span class="nm">${esc(c.name)}</span>
+      <span class="age">${c.age ? esc(c.age) + ' ปี' : ''}</span>
+      <span class="sp"></span>
+      ${opts.pending ? '' : `<button class="mini" onclick="editCase('${c.id}')">แก้</button><button class="mini" onclick="delCase('${c.id}')">ลบ</button>`}
+    </div>
+    <div class="chips">${state.flags.map(f => `<span class="chip ${fs.includes(f.key) ? 'on' : ''}" onclick="toggleFlag('${c.id}','${f.key}')">${f.emoji} ${esc(f.label)}</span>`).join('')}</div>
+    <div class="fields">
+      <div><label>Note</label><textarea data-id="${c.id}" data-k="note" placeholder="ข้อมูลเคส, ประเด็นที่เจอ…">${esc(c.note)}</textarea></div>
+      <div><label>Plan</label><textarea data-id="${c.id}" data-k="plan" placeholder="จะทำอะไรตอนตรวจ…">${esc(c.plan)}</textarea></div>
+    </div>
+    <div class="cfoot"><label><input type="checkbox" ${c.done === 'true' ? 'checked' : ''} onchange="setField('${c.id}','done',this.checked?'true':'')"> เคลียร์ประเด็นแล้ว</label></div>
+    ${hist}
+  </div>`;
+}
+
+function renderCases() {
+  let list = state.cases;
+  if (state.filter === 'flagged') list = list.filter(c => caseFlags(c).length && c.done !== 'true');
+  else if (state.filter !== 'all') list = list.filter(c => caseFlags(c).includes(state.filter));
+  const el = document.getElementById('cases');
+  el.innerHTML = list.length ? list.map(c => caseCard(c)).join('')
+    : `<div class="empty">${state.cases.length ? 'ไม่มีเคสในตัวกรองนี้' : 'ยังไม่มีเคส — ถ่ายรูปตาราง หรือวางรูปด้วย Ctrl/⌘+V'}</div>`;
+  bindTextareas(el);
+}
+
+function bindTextareas(root) {
+  root.querySelectorAll('textarea[data-id]').forEach(t => {
+    const fit = () => { t.style.height = 'auto'; t.style.height = Math.max(58, t.scrollHeight + 2) + 'px'; };
+    fit();
+    t.addEventListener('input', () => { fit(); clearTimeout(t._h); t._h = setTimeout(() => setField(t.dataset.id, t.dataset.k, t.value, true), 900); });
+    t.addEventListener('blur', () => { if (t._h) { clearTimeout(t._h); t._h = null; setField(t.dataset.id, t.dataset.k, t.value, true); } });
+  });
+}
+
+/* ================= แก้ไขเคส ================= */
+function findCase(id) { return state.cases.find(c => c.id === id) || (state.pendingList || []).find(c => c.id === id); }
+async function setField(id, k, v, quiet) {
+  const c = findCase(id); if (!c) return;
+  if (c[k] === v && quiet) return;
+  c[k] = v;
+  if (!quiet) { renderFilters(); rerenderCase(id); }
+  saveState(+1);
+  try { await api('updateCase', { id, fields: { [k]: v } }); }
+  catch (e) { toast('⚠️ บันทึกไม่สำเร็จ: ' + e.message, 4000); }
+  finally { saveState(-1); }
+}
+function rerenderCase(id) {
+  const old = document.getElementById('c_' + id), c = findCase(id);
+  if (!old || !c) return;
+  const tmp = document.createElement('div'); tmp.innerHTML = caseCard(c, { pending: state.tab === 'pending' });
+  old.replaceWith(tmp.firstElementChild); bindTextareas(document.getElementById('c_' + id));
+}
+function toggleFlag(id, key) {
+  const c = findCase(id); const fs = caseFlags(c);
+  const next = fs.includes(key) ? fs.filter(f => f !== key) : [...fs, key];
+  setField(id, 'flags', next.join(','));
+}
+function copyHN(hn) { if (hn && navigator.clipboard) navigator.clipboard.writeText(hn).then(() => toast('คัดลอก HN ' + hn)); }
+async function editCase(id) {
+  const c = findCase(id);
+  const hn = prompt('HN', c.hn); if (hn === null) return;
+  const name = prompt('ชื่อ', c.name); if (name === null) return;
+  const age = prompt('อายุ', c.age); if (age === null) return;
+  Object.assign(c, { hn: hn.trim(), name: name.trim(), age: age.trim() }); rerenderCase(id);
+  saveState(+1);
+  try { await api('updateCase', { id, fields: { hn: c.hn, name: c.name, age: c.age } }); } catch (e) { toast('⚠️ ' + e.message); } finally { saveState(-1); }
+}
+async function delCase(id) {
+  const c = findCase(id);
+  if (!confirm(`ลบเคส ${c.hn} ${c.name}?`)) return;
+  try { await api('deleteCase', { id }); state.cases = state.cases.filter(x => x.id !== id); renderFilters(); renderCases(); }
+  catch (e) { toast('⚠️ ' + e.message); }
+}
+async function addManual() {
+  const hn = prompt('HN'); if (hn === null) return;
+  const name = prompt('ชื่อผู้ป่วย') ?? ''; const age = prompt('อายุ') ?? '';
+  try { await api('addCases', { date: state.date, clinic: state.clinic, cases: [{ hn: hn.trim(), name: name.trim(), age: age.trim() }] }); await load(); }
+  catch (e) { toast('⚠️ ' + e.message); }
+}
+
+/* ================= เคสค้าง ================= */
+async function loadPending() {
+  const el = document.getElementById('pending');
+  el.innerHTML = '<div class="empty"><span class="spin" style="border-color:var(--brand);border-right-color:transparent"></span> กำลังโหลด…</div>';
+  try { state.pendingList = await api('pending'); } catch (e) { el.innerHTML = `<div class="empty">⚠️ ${esc(e.message)}</div>`; return; }
+  if (!state.pendingList.length) { el.innerHTML = '<div class="empty">🎉 ไม่มีเคสค้าง</div>'; return; }
+  const groups = {};
+  state.pendingList.forEach(c => { const k = c.date + '|' + c.clinic; (groups[k] = groups[k] || []).push(c); });
+  el.innerHTML = Object.entries(groups).map(([k, arr]) => {
+    const [d, cl] = k.split('|');
+    return `<div class="pgroup"><h4 onclick="jumpTo('${d}','${cl}')">${thaiDate(d)} · ${CLINICS[cl]?.label || cl} → เปิดวันนั้น</h4>${arr.map(c => caseCard(c, { pending: true })).join('')}</div>`;
+  }).join('');
+  bindTextareas(el);
+}
+async function jumpTo(d, cl) { state.clinic = cl; store.set('clinic', cl); renderClinic(); setTab('list'); await setDate(d); }
+
+/* ================= navigation ================= */
+function renderClinic() {
+  document.getElementById('clinicSeg').innerHTML = Object.entries(CLINICS).map(([k, c]) =>
+    `<button class="${state.clinic === k ? 'on' : ''}" onclick="setClinic('${k}')">${c.label}<small>${c.sub}</small></button>`).join('');
+}
+function setClinic(k) { state.clinic = k; store.set('clinic', k); state.filter = 'all'; renderClinic(); load(); }
+async function setDate(v, keepReview) {
+  if (!v) return;
+  state.date = v; state.filter = 'all';
+  document.getElementById('date').value = v;
+  if (!keepReview && state.review && !state.review.loading) { state.review = null; renderReview(); }
+  await load();
+}
+function shiftWeek(n) { const [y, m, d] = state.date.split('-').map(Number); const dt = new Date(y, m - 1, d + n); setDate(ymd(dt)); }
+function setTab(t) {
+  state.tab = t;
+  document.getElementById('tabList').classList.toggle('on', t === 'list');
+  document.getElementById('tabPending').classList.toggle('on', t === 'pending');
+  document.getElementById('viewList').hidden = t !== 'list';
+  document.getElementById('viewPending').hidden = t !== 'pending';
+  if (t === 'pending') loadPending(); else load();
+}
+
+/* ================= ตั้งค่า ================= */
+function openSettings() {
+  document.getElementById('cfgUrl').value = state.cfg.url; document.getElementById('cfgPin').value = state.cfg.pin;
+  document.getElementById('settings').classList.add('show');
+}
+function closeSettings() { document.getElementById('settings').classList.remove('show'); }
+async function saveSettings() {
+  state.cfg = { url: document.getElementById('cfgUrl').value.trim(), pin: document.getElementById('cfgPin').value.trim() };
+  store.set('cfg', state.cfg); closeSettings(); await init();
+}
+
+/* ================= paste / drop ================= */
+document.addEventListener('paste', e => {
+  if (state.tab !== 'list') return;
+  const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
+  if (item) { e.preventDefault(); handleFile(item.getAsFile()); }
+});
+const drop = document.getElementById('drop');
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('hot'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('hot'); }));
+drop.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
+
+/* ================= start ================= */
+async function init() {
+  renderClinic();
+  document.getElementById('date').value = state.date;
+  if (!state.cfg.url) { document.getElementById('cases').innerHTML = '<div class="empty">กด ⚙︎ เพื่อใส่ Web app URL และ PIN</div>'; openSettings(); return; }
+  try { const cfg = await api('config'); state.flags = cfg.flags; store.set('flags', cfg.flags); }
+  catch (e) { toast('⚠️ ' + e.message, 4000); }
+  await load();
+}
+init();
+</script>
+</body>
+</html>
