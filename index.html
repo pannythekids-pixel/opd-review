@@ -541,6 +541,46 @@ const drop = document.getElementById('drop');
 ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('hot'); }));
 drop.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
 
+/* ================= auto refresh ================= */
+const AUTO_REFRESH_MS = 60000;   // รีเฟรชทุก 60 วินาที (เฉพาะตอนแอปอยู่บนจอ)
+const MIN_HIDDEN_MS = 5000;      // ซ่อนไม่ถึง 5 วินาที ไม่ต้องโหลดใหม่
+let hiddenAt = 0, refreshing = false;
+function busy() {
+  const a = document.activeElement;
+  return refreshing || pendingSaves > 0 || state.selectMode ||
+    (state.review && state.review.loading) ||
+    (a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT') && a.type !== 'checkbox') ||
+    document.querySelector('.modal.show');
+}
+async function silentRefresh() {
+  if (!state.cfg.url || busy()) return;
+  refreshing = true;
+  try {
+    if (state.tab === 'list') {
+      const key = state.date + '|' + state.clinic;
+      const data = await api('list', { date: state.date, clinic: state.clinic });
+      if (key !== state.date + '|' + state.clinic || busy()) return;   // ผู้ใช้เปลี่ยนวัน/เริ่มพิมพ์ระหว่างโหลด
+      const changed = JSON.stringify(data.cases) !== JSON.stringify(state.cases) || data.images.length !== state.images.length;
+      if (!changed) return;
+      const openHist = [...document.querySelectorAll('.case details[open]')].map(d => d.closest('.case').id);
+      state.cases = data.cases; state.images = data.images;
+      renderImages(); renderFilters(); renderCases();
+      openHist.forEach(id => { const d = document.querySelector('#' + id + ' details'); if (d) d.open = true; });
+    } else {
+      const list = await api('pending');
+      if (busy() || JSON.stringify(list) === JSON.stringify(state.pendingList)) return;
+      loadPending();
+    }
+  } catch (e) { /* เงียบไว้ (เช่นสัญญาณหาย) แล้วลองใหม่รอบหน้า */ }
+  finally { refreshing = false; }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+  else if (hiddenAt && Date.now() - hiddenAt > MIN_HIDDEN_MS) silentRefresh();
+});
+window.addEventListener('pageshow', e => { if (e.persisted) silentRefresh(); });
+setInterval(() => { if (document.visibilityState === 'visible') silentRefresh(); }, AUTO_REFRESH_MS);
+
 /* ================= start ================= */
 async function init() {
   renderClinic();
