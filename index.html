@@ -83,6 +83,22 @@ pre.raw{white-space:pre-wrap;font-size:12px;background:#faf8f3;padding:8px;borde
 .case.pick.sel{border-color:var(--accent);background:#fcefe9;border-left-color:var(--accent)}
 .cbox{width:22px;height:22px;border-radius:6px;border:2px solid #b9b2a3;display:inline-flex;align-items:center;justify-content:center;flex:none;color:#fff;font-size:14px}
 .sel .cbox{background:var(--accent);border-color:var(--accent)}
+.searchbar{position:sticky;top:var(--hdr,56px);z-index:12;display:flex;align-items:center;gap:8px;background:var(--bg);padding:6px 0 8px}
+.searchbar .sbox{flex:1;min-width:0;display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid #cfc8b8;border-radius:12px;padding:0 10px}
+.searchbar input{flex:1;width:100%;border:0;background:none;padding:9px 0;outline:0;min-width:0;font-size:16px}
+.searchbar .x{border:0;background:none;color:var(--muted);font-size:16px;cursor:pointer;padding:4px}
+.secLbl{font-size:12.5px;color:var(--muted);margin:12px 2px 6px}
+.row{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:6px;cursor:pointer}
+.row.flagged{border-left-color:var(--accent)}
+.row.seen{opacity:.5}
+.row .l1{display:flex;align-items:baseline;gap:8px;min-width:0}
+.row .l1 .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.row .l2{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;padding-left:30px}
+.row .em{margin-left:auto;flex:none;white-space:nowrap}
+.case.open{border:1.5px solid var(--accent);border-left-width:5px}
+.chead.tap{cursor:pointer}
+.seenbtn{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 12px;cursor:pointer;font-size:13px}
+.seenbtn.on{background:var(--ok);border-color:var(--ok);color:#fff}
 .empty{text-align:center;color:var(--muted);padding:30px 10px}
 .pgroup{margin-bottom:14px}
 .pgroup h4{margin:0 0 6px;font-size:14px;color:var(--brand2);cursor:pointer}
@@ -130,6 +146,12 @@ pre.raw{white-space:pre-wrap;font-size:12px;background:#faf8f3;padding:8px;borde
     <div id="review"></div>
     <div class="imgs" id="imgs"></div>
 
+    <div class="searchbar">
+      <div class="sbox"><span aria-hidden="true">🔍</span>
+        <input id="q" type="text" enterkeyhint="search" placeholder="ลำดับ / HN / ชื่อ" autocomplete="off" oninput="state.q=this.value.trim();renderCases();if(state.q&&state.visible.length===1&&!state.expanded.has(state.visible[0])){state.expanded.add(state.visible[0]);renderCases()}">
+        <button class="x" id="qx" onclick="clearSearch()" aria-label="ล้างคำค้น">✕</button></div>
+      <button class="btn ghost" style="padding:8px 10px;white-space:nowrap;flex:none" id="expAll" onclick="toggleExpandAll()">กางหมด</button>
+    </div>
     <div class="filters" id="filters"></div>
     <div id="cases"></div>
     <button class="btn ghost" onclick="addManual()">＋ เพิ่มเคสเอง</button>
@@ -178,6 +200,8 @@ const state = {
   filter: 'all',
   review: null,
   selectMode: false,
+  expanded: new Set(),
+  q: '',
   selected: new Set(),
 };
 
@@ -335,6 +359,8 @@ async function confirmReview() {
 /* ================= โหลด / แสดง list ================= */
 async function load() {
   state.selectMode = false; state.selected = new Set();
+  const lk = state.date + '|' + state.clinic;
+  if (state.loadedKey !== lk) { state.expanded = new Set(); state.q = ''; const qi = document.getElementById('q'); if (qi) qi.value = ''; state.loadedKey = lk; }
   document.getElementById('cases').innerHTML = '<div class="empty"><span class="spin" style="border-color:var(--brand);border-right-color:transparent"></span> กำลังโหลด…</div>';
   try {
     const data = await api('list', { date: state.date, clinic: state.clinic });
@@ -370,23 +396,64 @@ function caseCard(c, opts = {}) {
   const hist = (c.history || []).length ? `<details class="hist"><summary>🕘 เคยบันทึกไว้ ${c.history.length} ครั้ง</summary>
       ${c.history.map(h => `<div><b>${thaiDate(h.date)}</b> ${CLINICS[h.clinic]?.label || ''} ${caseFlags(h).map(k => fm[k]?.emoji || '').join('')}
       ${h.note ? `<br>Note: ${esc(h.note)}` : ''}${h.plan ? `<br>Plan: ${esc(h.plan)}` : ''}</div>`).join('')}</details>` : '';
-  return `<div class="case ${fs.length ? 'flagged' : ''} ${c.done === 'true' ? 'done' : ''}" id="c_${c.id}">
-    <div class="chead">
+  const inList = opts.list;
+  return `<div class="case ${inList ? 'open' : ''} ${fs.length ? 'flagged' : ''} ${c.done === 'true' ? 'done' : ''}" id="c_${c.id}">
+    <div class="chead ${inList ? 'tap' : ''}" ${inList ? `onclick="if(!event.target.closest('button,.hn'))toggleExpand('${c.id}')"` : ''}>
       <span class="ord">${esc(c.order)}</span>
       <span class="hn" title="แตะเพื่อคัดลอก" onclick="copyHN('${esc(c.hn)}')">${esc(c.hn) || '—'}</span>
       <span class="nm">${esc(c.name)}</span>
       <span class="age">${c.age ? esc(c.age) + ' ปี' : ''}</span>
       <span class="sp"></span>
-      ${opts.pending ? '' : `<button class="mini" onclick="editCase('${c.id}')">แก้</button><button class="mini" onclick="delCase('${c.id}')">ลบ</button>`}
+      ${opts.pending ? '' : `<button class="mini" onclick="editCase('${c.id}')">แก้</button><button class="mini" onclick="delCase('${c.id}')">ลบ</button>`}${inList ? `<button class="mini" onclick="toggleExpand('${c.id}')" aria-label="ย่อ">▲</button>` : ''}
     </div>
     <div class="chips">${state.flags.map(f => `<span class="chip ${fs.includes(f.key) ? 'on' : ''}" onclick="toggleFlag('${c.id}','${f.key}')">${f.emoji} ${esc(f.label)}</span>`).join('')}</div>
     <div class="fields">
       <div><label>Note</label><textarea data-id="${c.id}" data-k="note" placeholder="ข้อมูลเคส, ประเด็นที่เจอ…">${esc(c.note)}</textarea></div>
       <div><label>Plan</label><textarea data-id="${c.id}" data-k="plan" placeholder="จะทำอะไรตอนตรวจ…">${esc(c.plan)}</textarea></div>
     </div>
-    <div class="cfoot"><label><input type="checkbox" ${c.done === 'true' ? 'checked' : ''} onchange="setField('${c.id}','done',this.checked?'true':'')"> เคลียร์ประเด็นแล้ว</label></div>
+    <div class="cfoot">${inList ? `<button class="seenbtn ${c.seen === 'true' ? 'on' : ''}" onclick="setSeen('${c.id}', ${c.seen === 'true' ? "''" : "'true'"})">✓ ตรวจแล้ว</button>` : ''}<label><input type="checkbox" ${c.done === 'true' ? 'checked' : ''} onchange="setField('${c.id}','done',this.checked?'true':'')"> เคลียร์ประเด็นแล้ว</label></div>
     ${hist}
   </div>`;
+}
+
+function caseRow(c) {
+  const fs = caseFlags(c), fm = flagMap();
+  const emo = fs.map(k => fm[k]?.emoji || '').join('') + (c.seen === 'true' ? ' ✓' : '');
+  const first = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean).join(' · ');
+  const sub = [first(c.note), first(c.plan)].filter(Boolean).join(' → ');
+  return `<div class="row ${fs.length && c.done !== 'true' ? 'flagged' : ''} ${c.seen === 'true' ? 'seen' : ''}" id="c_${c.id}" role="button" tabindex="0"
+    onclick="toggleExpand('${c.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleExpand('${c.id}')}">
+    <div class="l1"><span class="ord">${esc(c.order)}</span><span class="hn">${esc(c.hn) || '—'}</span><span class="nm">${esc(c.name)}</span><span class="age">${esc(c.age)}</span><span class="em">${emo}</span></div>
+    ${sub ? `<div class="l2">${esc(sub)}</div>` : ''}</div>`;
+}
+function caseItem(c) { return state.expanded.has(c.id) ? caseCard(c, { list: true }) : caseRow(c); }
+function matchQ(c, q) {
+  if (!q) return true;
+  const ql = q.toLowerCase();
+  if (/^\d{1,3}$/.test(q)) return String(c.order) === q || String(c.hn).endsWith(q); // เลขสั้น = ลำดับ หรือ HN ตัวท้าย
+  if (/^\d+$/.test(q)) return String(c.hn).includes(q);
+  return String(c.name).toLowerCase().includes(ql) || String(c.hn).includes(q);
+}
+function toggleExpand(id) {
+  const ta = document.activeElement; if (ta && ta.tagName === 'TEXTAREA') ta.blur(); // บันทึกก่อนย่อ
+  state.expanded.has(id) ? state.expanded.delete(id) : state.expanded.add(id);
+  rerenderCase(id); updateExpAllBtn();
+}
+function toggleExpandAll() {
+  const ids = state.visible || [];
+  const allOpen = ids.length && ids.every(id => state.expanded.has(id));
+  ids.forEach(id => allOpen ? state.expanded.delete(id) : state.expanded.add(id));
+  renderCases();
+}
+function updateExpAllBtn() {
+  const ids = state.visible || [], b = document.getElementById('expAll');
+  if (b) b.textContent = ids.length && ids.every(id => state.expanded.has(id)) ? 'ย่อหมด' : 'กางหมด';
+}
+function clearSearch() { state.q = ''; document.getElementById('q').value = ''; renderCases(); }
+function setSeen(id, v) {
+  const c = findCase(id); if (!c) return;
+  if (v === 'true') state.expanded.delete(id); // ตรวจแล้ว → ย่อเก็บ
+  setField(id, 'seen', v); renderCases();
 }
 
 function renderCases() {
@@ -402,9 +469,18 @@ function renderCases() {
       `<div class="selbar"><span class="n">เลือก ${n} เคส</span><button class="btn ghost" onclick="exitSelect()">ยกเลิก</button><button class="btn warn" ${n ? '' : 'disabled'} onclick="deleteSelected()">🗑 ลบ ${n} เคส</button></div>`;
     return;
   }
-  el.innerHTML = list.length ? list.map(c => caseCard(c)).join('')
-    : `<div class="empty">${state.cases.length ? 'ไม่มีเคสในตัวกรองนี้' : 'ยังไม่มีเคส — ถ่ายรูปตาราง หรือวางรูปด้วย Ctrl/⌘+V'}</div>`;
-  bindTextareas(el);
+  const shown = list.filter(c => matchQ(c, state.q));
+  state.visible = shown.map(c => c.id);
+  const byOrder = (a, b) => (Number(a.order) || 999) - (Number(b.order) || 999);
+  const wait = shown.filter(c => c.seen !== 'true').sort(byOrder), seen = shown.filter(c => c.seen === 'true').sort(byOrder);
+  if (!shown.length) {
+    el.innerHTML = `<div class="empty">${!state.cases.length ? 'ยังไม่มีเคส — ถ่ายรูปตาราง หรือวางรูปด้วย Ctrl/⌘+V' : state.q ? 'ไม่พบ "' + esc(state.q) + '"' : 'ไม่มีเคสในตัวกรองนี้'}</div>`;
+  } else {
+    el.innerHTML = `<div class="secLbl">รอตรวจ ${wait.length}${seen.length ? ' · ตรวจแล้ว ' + seen.length : ''}</div>` +
+      wait.map(caseItem).join('') +
+      (seen.length ? `<div class="secLbl">ตรวจแล้ว</div>` + seen.map(caseItem).join('') : '');
+  }
+  bindTextareas(el); updateExpAllBtn();
 }
 
 function bindTextareas(root) {
@@ -431,7 +507,7 @@ async function setField(id, k, v, quiet) {
 function rerenderCase(id) {
   const old = document.getElementById('c_' + id), c = findCase(id);
   if (!old || !c) return;
-  const tmp = document.createElement('div'); tmp.innerHTML = caseCard(c, { pending: state.tab === 'pending' });
+  const tmp = document.createElement('div'); tmp.innerHTML = state.tab === 'pending' ? caseCard(c, { pending: true }) : caseItem(c);
   old.replaceWith(tmp.firstElementChild); bindTextareas(document.getElementById('c_' + id));
 }
 function toggleFlag(id, key) {
@@ -582,7 +658,10 @@ window.addEventListener('pageshow', e => { if (e.persisted) silentRefresh(); });
 setInterval(() => { if (document.visibilityState === 'visible') silentRefresh(); }, AUTO_REFRESH_MS);
 
 /* ================= start ================= */
+function setHdrVar() { document.documentElement.style.setProperty('--hdr', document.querySelector('header').offsetHeight + 'px'); }
+window.addEventListener('resize', setHdrVar);
 async function init() {
+  setHdrVar();
   renderClinic();
   document.getElementById('date').value = state.date;
   if (!state.cfg.url) { document.getElementById('cases').innerHTML = '<div class="empty">กด ⚙︎ เพื่อใส่ Web app URL และ PIN</div>'; openSettings(); return; }
