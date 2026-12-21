@@ -77,6 +77,12 @@ pre.raw{white-space:pre-wrap;font-size:12px;background:#faf8f3;padding:8px;borde
 .cfoot label{display:flex;align-items:center;gap:4px;cursor:pointer}
 .hist{background:#f6f3ec;border-radius:10px;padding:6px 10px;font-size:13px;margin-top:6px}
 .hist div{margin:3px 0}
+.selbar{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid #cfc8b8;border-radius:14px;padding:10px 12px;margin-top:10px;z-index:15}
+.selbar .n{flex:1;font-weight:500}
+.case.pick{cursor:pointer;padding:10px 12px}
+.case.pick.sel{border-color:var(--accent);background:#fcefe9;border-left-color:var(--accent)}
+.cbox{width:22px;height:22px;border-radius:6px;border:2px solid #b9b2a3;display:inline-flex;align-items:center;justify-content:center;flex:none;color:#fff;font-size:14px}
+.sel .cbox{background:var(--accent);border-color:var(--accent)}
 .empty{text-align:center;color:var(--muted);padding:30px 10px}
 .pgroup{margin-bottom:14px}
 .pgroup h4{margin:0 0 6px;font-size:14px;color:var(--brand2);cursor:pointer}
@@ -171,6 +177,8 @@ const state = {
   cases: [], images: [],
   filter: 'all',
   review: null,
+  selectMode: false,
+  selected: new Set(),
 };
 
 /* ================= utils ================= */
@@ -326,6 +334,7 @@ async function confirmReview() {
 
 /* ================= โหลด / แสดง list ================= */
 async function load() {
+  state.selectMode = false; state.selected = new Set();
   document.getElementById('cases').innerHTML = '<div class="empty"><span class="spin" style="border-color:var(--brand);border-right-color:transparent"></span> กำลังโหลด…</div>';
   try {
     const data = await api('list', { date: state.date, clinic: state.clinic });
@@ -350,7 +359,10 @@ function renderFilters() {
   document.getElementById('filters').innerHTML =
     chip('all', 'ทั้งหมด') + chip('flagged', `มีประเด็น (${flagged})`) +
     state.flags.filter(f => counts[f.key]).map(f => chip(f.key, `${f.emoji} ${counts[f.key]}`)).join('') +
-    `<span class="count">${state.cases.length} เคส</span>`;
+    `<span class="count">${state.cases.length} เคส</span>` +
+    (state.cases.length ? (state.selectMode
+      ? `<button class="btn ghost" style="padding:5px 12px" onclick="selectAll()">เลือกทั้งหมด</button><button class="btn" style="padding:5px 12px" onclick="exitSelect()">เสร็จ</button>`
+      : `<button class="btn ghost" style="padding:5px 12px" onclick="enterSelect()">☑︎ เลือก</button>`) : '');
 }
 
 function caseCard(c, opts = {}) {
@@ -382,6 +394,14 @@ function renderCases() {
   if (state.filter === 'flagged') list = list.filter(c => caseFlags(c).length && c.done !== 'true');
   else if (state.filter !== 'all') list = list.filter(c => caseFlags(c).includes(state.filter));
   const el = document.getElementById('cases');
+  state.visible = list.map(c => c.id);
+  if (state.selectMode) {
+    const n = state.selected.size;
+    el.innerHTML = list.map(c => `<div class="case pick ${state.selected.has(c.id) ? 'sel' : ''}" role="checkbox" tabindex="0" aria-checked="${state.selected.has(c.id)}" onclick="togglePick('${c.id}')" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();togglePick('${c.id}')}">
+      <div class="chead"><span class="cbox">${state.selected.has(c.id) ? '✓' : ''}</span><span class="ord">${esc(c.order)}</span><span class="hn">${esc(c.hn) || '—'}</span><span class="nm">${esc(c.name)}</span><span class="age">${c.age ? esc(c.age) + ' ปี' : ''}</span></div></div>`).join('') +
+      `<div class="selbar"><span class="n">เลือก ${n} เคส</span><button class="btn ghost" onclick="exitSelect()">ยกเลิก</button><button class="btn warn" ${n ? '' : 'disabled'} onclick="deleteSelected()">🗑 ลบ ${n} เคส</button></div>`;
+    return;
+  }
   el.innerHTML = list.length ? list.map(c => caseCard(c)).join('')
     : `<div class="empty">${state.cases.length ? 'ไม่มีเคสในตัวกรองนี้' : 'ยังไม่มีเคส — ถ่ายรูปตาราง หรือวางรูปด้วย Ctrl/⌘+V'}</div>`;
   bindTextareas(el);
@@ -434,6 +454,24 @@ async function delCase(id) {
   if (!confirm(`ลบเคส ${c.hn} ${c.name}?`)) return;
   try { await api('deleteCase', { id }); state.cases = state.cases.filter(x => x.id !== id); renderFilters(); renderCases(); }
   catch (e) { toast('⚠️ ' + e.message); }
+}
+function enterSelect() { state.selectMode = true; state.selected = new Set(); renderFilters(); renderCases(); }
+function exitSelect() { state.selectMode = false; state.selected = new Set(); renderFilters(); renderCases(); }
+function togglePick(id) { state.selected.has(id) ? state.selected.delete(id) : state.selected.add(id); renderCases(); }
+function selectAll() {
+  const all = (state.visible || []).every(id => state.selected.has(id));
+  (state.visible || []).forEach(id => all ? state.selected.delete(id) : state.selected.add(id));
+  renderCases();
+}
+async function deleteSelected() {
+  const ids = [...state.selected]; if (!ids.length) return;
+  if (!confirm(`ลบ ${ids.length} เคส? (Note/Plan ของเคสเหล่านี้จะหายด้วย กู้คืนไม่ได้)`)) return;
+  try {
+    const r = await api('deleteCases', { ids });
+    state.cases = state.cases.filter(c => !state.selected.has(c.id));
+    toast(`ลบแล้ว ${r.deleted} เคส`);
+    exitSelect();
+  } catch (e) { toast('⚠️ ' + e.message); }
 }
 async function addManual() {
   const hn = prompt('HN'); if (hn === null) return;
