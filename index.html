@@ -48,6 +48,7 @@ table.rv{width:100%;border-collapse:collapse;font-size:14px}
 table.rv td,table.rv th{border-bottom:1px solid var(--line);padding:4px}
 table.rv th{text-align:left;color:var(--muted);font-weight:500;font-size:12px}
 table.rv input[type=text]{width:100%;border:1px solid transparent;border-radius:6px;padding:4px;background:#faf8f3}
+table.rv input[type=text].miss{background:#fde8e0;border-color:#e9a68c}
 table.rv input[type=text]:focus{border-color:var(--brand2);outline:0;background:#fff}
 details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:8px}
 pre.raw{white-space:pre-wrap;font-size:12px;background:#faf8f3;padding:8px;border-radius:8px;max-height:200px;overflow:auto}
@@ -203,7 +204,8 @@ function parseOcr(text) {
   const HEADER = /^(HN|ชื่อ|ชื่อผู้ป่วย|อายุ|ลำดับ|ที่)$/i;
   const hns = [], names = [], ages = [];
   let date = '', lastWasName = false;
-  const lines = String(text || '').split(/\r?\n/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  text = String(text || '').replace(/[๐-๙]/g, d => '๐๑๒๓๔๕๖๗๘๙'.indexOf(d));
+  const lines = text.split(/\r?\n/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
   for (let line of lines) {
     const dm = line.match(/(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{4})/);
     if (dm) {
@@ -213,7 +215,7 @@ function parseOcr(text) {
     }
     let gotName = false;
     line = line.replace(/\b\d{6,10}\b/g, m => { hns.push(m); return ' '; });
-    line = line.replace(/(\d{1,3})\s*ป[ีิ]?(?![ก-๙])/g, (m, a) => { ages.push(a); return ' '; });
+    line = line.replace(/(\d{1,3})\s*(?:ปี|ปิ|ป|บี|บ)(?![ก-๙])/g, (m, a) => { ages.push(a); return ' '; });
     if (/^\d{1,3}$/.test(line.trim())) { ages.push(line.trim()); line = ''; }
     const rest = line.replace(/[|│]/g, ' ').replace(/\s+/g, ' ').trim();
     if (rest && /[ก-๙A-Za-z]/.test(rest) && !HEADER.test(rest) && !/^(HN|ชื่อผู้ป่วย|อายุ)(\s|$)/i.test(rest)) {
@@ -223,8 +225,10 @@ function parseOcr(text) {
     lastWasName = gotName;
   }
   const n = Math.max(hns.length, names.length), rows = [];
-  for (let i = 0; i < n; i++) rows.push({ hn: hns[i] || '', name: (names[i] || '').replace(/\s*\.\s*/g, '.'), age: ages[i] || '', use: true });
-  return { date, rows };
+  // ถ้าอายุอ่านได้ไม่ครบ อย่าจับคู่ให้ (จะเลื่อนผิดทั้งแถบ) — เว้นว่างให้กรอกเอง
+  const agesOk = ages.length === n;
+  for (let i = 0; i < n; i++) rows.push({ hn: hns[i] || '', name: (names[i] || '').replace(/\s*\.\s*/g, '.'), age: agesOk ? (ages[i] || '') : '', use: true });
+  return { date, rows, counts: { hn: hns.length, name: names.length, age: ages.length } };
 }
 
 /* ================= รูป: ย่อ + อัปโหลด ================= */
@@ -261,7 +265,7 @@ async function handleFile(file) {
   try {
     const data = await api('uploadImage', { date: state.date, clinic: state.clinic, mime: 'image/jpeg', imageBase64: await blobToBase64(blob) });
     const parsed = parseOcr(data.text);
-    Object.assign(state.review, { loading: false, rows: parsed.rows, text: data.text, date: parsed.date, imageId: data.fileId, ocrError: data.ocrError });
+    Object.assign(state.review, { loading: false, counts: parsed.counts, rows: parsed.rows, text: data.text, date: parsed.date, imageId: data.fileId, ocrError: data.ocrError });
     state.images.push({ fileId: data.fileId, url: data.url });
     renderImages();
   } catch (e) {
@@ -280,14 +284,17 @@ function renderReview() {
   else {
     const dateWarn = r.date && r.date !== r.forDate
       ? `<p style="color:var(--accent);font-size:13px">ในรูปเป็นวันที่ ${thaiDate(r.date)} แต่ตอนนี้เลือกวันที่ ${thaiDate(r.forDate)} อยู่ <button class="mini" style="color:var(--brand2)" onclick="useOcrDate()">ใช้วันที่ตามรูป</button></p>` : '';
-    body = dateWarn + (r.ocrError ? `<p style="color:var(--accent);font-size:13px">OCR ไม่สำเร็จ: ${esc(r.ocrError)}</p>` : '') +
+    const c = r.counts || {}, n = r.rows.length;
+    const cntWarn = (c.hn !== n || c.name !== n || c.age !== n)
+      ? `<p style="color:var(--accent);font-size:13px">⚠️ OCR อ่านได้ HN ${c.hn} · ชื่อ ${c.name} · อายุ ${c.age} จาก ${n} แถว — ช่องที่ไม่ครบอาจเลื่อนคู่กัน กรุณาเทียบกับรูป${c.age !== n ? ' (เว้นช่องอายุว่างไว้ให้กรอกเอง)' : ''}</p>` : '';
+    body = dateWarn + cntWarn + (r.ocrError ? `<p style="color:var(--accent);font-size:13px">OCR ไม่สำเร็จ: ${esc(r.ocrError)}</p>` : '') +
       `<p class="hint" style="margin-top:0">อ่านได้ ${r.rows.length} เคส — แก้ตรงที่ผิดได้เลย แล้วกดเพิ่มเข้า list</p>
       <table class="rv"><tr><th></th><th>HN</th><th>ชื่อ</th><th>อายุ</th></tr>
       ${r.rows.map((x, i) => `<tr>
         <td><input type="checkbox" ${x.use ? 'checked' : ''} onchange="state.review.rows[${i}].use=this.checked"></td>
-        <td><input type="text" inputmode="numeric" value="${esc(x.hn)}" oninput="state.review.rows[${i}].hn=this.value"></td>
-        <td><input type="text" value="${esc(x.name)}" oninput="state.review.rows[${i}].name=this.value"></td>
-        <td style="width:60px"><input type="text" inputmode="numeric" value="${esc(x.age)}" oninput="state.review.rows[${i}].age=this.value"></td></tr>`).join('')}
+        <td><input type="text" inputmode="numeric" class="${x.hn ? '' : 'miss'}" value="${esc(x.hn)}" oninput="state.review.rows[${i}].hn=this.value"></td>
+        <td><input type="text" class="${x.name ? '' : 'miss'}" value="${esc(x.name)}" oninput="state.review.rows[${i}].name=this.value"></td>
+        <td style="width:60px"><input type="text" inputmode="numeric" class="${x.age ? '' : 'miss'}" value="${esc(x.age)}" oninput="state.review.rows[${i}].age=this.value"></td></tr>`).join('')}
       </table>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
         <button class="btn" onclick="confirmReview()">✓ เพิ่มเข้า list</button>
