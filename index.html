@@ -16,6 +16,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Thai',system-ui,sans-serif;font-size:15px;-webkit-text-size-adjust:100%}
 button,input,textarea,select{font:inherit;color:inherit}
+input,textarea,select{font-size:16px}
 header{position:sticky;top:0;z-index:20;background:var(--brand);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px}
 .top{display:flex;align-items:center;gap:10px;max-width:960px;margin:0 auto}
 .top h1{font-size:18px;margin:0;flex:1;font-weight:600;letter-spacing:.2px}
@@ -300,7 +301,7 @@ async function handleFile(file) {
     const data = await api('uploadImage', { date: state.date, clinic: state.clinic, mime: 'image/jpeg', imageBase64: await blobToBase64(blob) });
     const parsed = parseOcr(data.text);
     Object.assign(state.review, { loading: false, counts: parsed.counts, rows: parsed.rows, text: data.text, date: parsed.date, imageId: data.fileId, ocrError: data.ocrError });
-    state.images.push({ fileId: data.fileId, url: data.url });
+    state.images.push({ fileId: data.fileId, url: data.url, createdAt: new Date().toLocaleString('sv-SE').slice(0, 16) });
     renderImages();
   } catch (e) {
     Object.assign(state.review, { loading: false, error: e.message });
@@ -375,7 +376,10 @@ async function load() {
   renderImages(); renderFilters(); renderCases();
 }
 function renderImages() {
-  document.getElementById('imgs').innerHTML = state.images.map((im, i) => `<a href="${esc(im.url)}" target="_blank" rel="noopener">🖼 รูปตาราง ${i + 1}</a>`).join('');
+  const lbl = `${thaiDate(state.date)} · ${CLINICS[state.clinic].label}`;
+  const up = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})/); return m ? `อัปโหลด ${+m[3]}/${+m[2]} ${m[4]}` : ''; };
+  document.getElementById('imgs').innerHTML = state.images.length ? `<span class="hint" style="margin:0;align-self:center">รูปตาราง ${esc(lbl)}:</span>` +
+    state.images.map((im, i) => `<a href="${esc(im.url)}" target="_blank" rel="noopener" title="${esc(up(im.createdAt))}">🖼 รูป ${i + 1}${up(im.createdAt) ? ` <small style="color:var(--muted)">(${esc(up(im.createdAt))})</small>` : ''}</a>`).join('') : '';
 }
 function flagMap() { return Object.fromEntries(state.flags.map(f => [f.key, f])); }
 function caseFlags(c) { return String(c.flags || '').split(',').filter(Boolean); }
