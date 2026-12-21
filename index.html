@@ -43,6 +43,9 @@ main{max-width:960px;margin:0 auto;padding:12px 12px 80px}
 .btn:disabled{opacity:.5}
 .hint{color:var(--muted);font-size:13px;margin-top:6px}
 .imgs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.imgchip{display:inline-flex;align-items:center;background:var(--chip);border-radius:8px}
+.imgchip a{background:none!important}
+.imgdel{border:0;background:none;color:var(--muted);cursor:pointer;padding:4px 8px 4px 2px;font-size:13px}
 .imgs a{font-size:13px;background:var(--chip);border-radius:8px;padding:4px 10px;color:var(--brand);text-decoration:none}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px}
 .panel h3{margin:0 0 8px;font-size:15px}
@@ -379,7 +382,15 @@ function renderImages() {
   const lbl = `${thaiDate(state.date)} · ${CLINICS[state.clinic].label}`;
   const up = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})/); return m ? `อัปโหลด ${+m[3]}/${+m[2]} ${m[4]}` : ''; };
   document.getElementById('imgs').innerHTML = state.images.length ? `<span class="hint" style="margin:0;align-self:center">รูปตาราง ${esc(lbl)}:</span>` +
-    state.images.map((im, i) => `<a href="${esc(im.url)}" target="_blank" rel="noopener" title="${esc(up(im.createdAt))}">🖼 รูป ${i + 1}${up(im.createdAt) ? ` <small style="color:var(--muted)">(${esc(up(im.createdAt))})</small>` : ''}</a>`).join('') : '';
+    state.images.map((im, i) => `<span class="imgchip"><a href="${esc(im.url)}" target="_blank" rel="noopener" title="${esc(up(im.createdAt))}">🖼 รูป ${i + 1}${up(im.createdAt) ? ` <small style="color:var(--muted)">(${esc(up(im.createdAt))})</small>` : ''}</a><button class="imgdel" onclick="delImage('${esc(im.fileId)}', ${i + 1})" aria-label="ลบรูป ${i + 1}">✕</button></span>`).join('') : '';
+}
+async function delImage(fileId, n) {
+  if (!confirm(`ลบรูป ${n}?\n(ย้ายไปถังขยะ Google Drive กู้คืนได้ 30 วัน · เคสใน list ไม่หาย)`)) return;
+  try {
+    await api('deleteImage', { fileId });
+    state.images = state.images.filter(im => im.fileId !== fileId);
+    renderImages(); toast('ลบรูปแล้ว');
+  } catch (e) { toast('⚠️ ' + e.message); }
 }
 function flagMap() { return Object.fromEntries(state.flags.map(f => [f.key, f])); }
 function caseFlags(c) { return String(c.flags || '').split(',').filter(Boolean); }
