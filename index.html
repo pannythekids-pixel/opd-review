@@ -147,6 +147,18 @@ pre.raw{white-space:pre-wrap;font-size:12px;background:#faf8f3;padding:8px;borde
       <button class="btn" onclick="document.getElementById('file').click()">📷 ถ่าย / เลือกรูปตาราง</button>
       <input type="file" id="file" accept="image/*" hidden onchange="handleFile(this.files[0]);this.value=''">
       <div class="hint">หรือกด Ctrl/⌘+V เพื่อวางรูป · ลากไฟล์มาวางตรงนี้ก็ได้</div>
+      <button class="btn ghost" style="margin-top:8px" onclick="togglePaste()">📋 วางข้อความตาราง</button>
+    </div>
+    <div class="panel" id="pastePanel" hidden>
+      <h3>วางข้อความตาราง</h3>
+      <p class="hint" style="margin-top:0">ส่งรูปตารางเข้าแชท Claude หรือ ChatGPT พร้อมคำสั่งด้านล่าง แล้ว copy ผลลัพธ์มาวาง · ใช้กับข้อความที่ copy จาก Word/Excel ได้ด้วย</p>
+      <pre class="raw" id="aiPrompt"></pre>
+      <button class="mini" onclick="copyPrompt()">คัดลอกคำสั่ง</button>
+      <textarea id="pasteText" style="width:100%;min-height:140px;margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px;background:#fdfcf9" placeholder="12345678 | นายสมชาย ใจดี | 65"></textarea>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+        <button class="btn" onclick="reviewPastedText()">แยกเป็นแถว</button>
+        <button class="btn ghost" onclick="togglePaste(false)">ปิด</button>
+      </div>
     </div>
 
     <div id="review"></div>
@@ -272,6 +284,68 @@ function parseOcr(text) {
   return { date, rows, counts: { hn: hns.length, name: names.length, age: ages.length } };
 }
 
+/* ================= ข้อความที่วาง (จาก AI / Word / Excel) ================= */
+const AI_PROMPT = 'แปลงตารางในรูปเป็นข้อความ แถวละ 1 คน รูปแบบ: HN | ชื่อ-นามสกุล (รวมคำนำหน้า/ยศ) | อายุ (ตัวเลขอย่างเดียว)\nตัวไหนอ่านไม่ชัดให้ใส่ ? แทนตัวนั้น ห้ามเดา ไม่ต้องมีหัวตารางหรือคำอธิบาย';
+function parsePasted(text) {
+  const HN = /^[0-9?]{6,10}$/, AGE = /^[0-9?]{1,3}$/;
+  const rows = [];
+  text = String(text || '').replace(/[๐-๙]/g, d => '๐๑๒๓๔๕๖๗๘๙'.indexOf(d)).replace(/\*\*/g, '');
+  for (let line of text.split(/\r?\n/)) {
+    line = line.trim();
+    if (!line || /^[|\s:+-]+$/.test(line)) continue;                 // บรรทัดว่าง / เส้นคั่นตาราง markdown
+    line = line.replace(/^\s*(?:[-*•]\s+|\d{1,3}\s*[.)]\s+)/, '');   // ลำดับ 1. / 2) / หัวข้อย่อย
+    let cells = /[|\t]/.test(line) ? line.split(/[|\t]/) : line.includes(',') ? line.split(',') : null;
+    let hn = '', age = '', name = '';
+    if (cells) {
+      cells = cells.map(c => c.trim()).filter(Boolean);
+      if (cells.length > 1 && /^\d{1,3}$/.test(cells[0]) && cells.some(c => HN.test(c.replace(/\s/g, '')))) cells.shift(); // คอลัมน์ลำดับ
+      const rest = [];
+      for (const c of cells) {
+        const c0 = c.replace(/\s/g, '');
+        const a = c.replace(/\s*(ปี|y|yr|yrs)\.?$/i, '').trim();
+        if (!hn && HN.test(c0)) hn = c0;
+        else if (!age && rest.length && AGE.test(a)) age = a;
+        else rest.push(c);
+      }
+      name = rest.join(' ');
+    } else {
+      let t = line.split(/\s+/);
+      if (t.length && HN.test(t[0])) hn = t.shift();
+      else { const k = t.findIndex(x => HN.test(x)); if (k >= 0) hn = t.splice(k, 1)[0]; }
+      if (t.length > 1 && /^(ปี|y|yr|yrs)\.?$/i.test(t[t.length - 1])) t.pop();
+      if (t.length > 1) { const a = t[t.length - 1].replace(/(ปี|y|yr|yrs)\.?$/i, ''); if (AGE.test(a)) { age = a; t.pop(); } }
+      name = t.join(' ');
+    }
+    name = name.replace(/\s+/g, ' ').trim();
+    if (!hn && (!name || /^(HN|ชื่อ|ลำดับ|ที่|อายุ)/i.test(name))) continue;  // หัวตาราง / ข้อความอื่น
+    if (!hn && (!age || !/[ก-๙A-Za-z]/.test(name))) continue;       // ไม่มี HN และไม่มีอายุ = น่าจะเป็นข้อความอธิบาย
+    rows.push({ hn, name, age, use: true });
+  }
+  const cnt = k => rows.filter(r => r[k]).length;
+  const unclear = rows.reduce((n, r) => n + ['hn', 'name', 'age'].filter(k => r[k].includes('?')).length, 0);
+  return { rows, counts: { hn: cnt('hn'), name: cnt('name'), age: cnt('age') }, unclear };
+}
+function togglePaste(show) {
+  const p = document.getElementById('pastePanel');
+  p.hidden = show === undefined ? !p.hidden : !show;
+  document.getElementById('aiPrompt').textContent = AI_PROMPT;
+  if (!p.hidden) document.getElementById('pasteText').focus();
+}
+async function copyPrompt() {
+  try { await navigator.clipboard.writeText(AI_PROMPT); toast('คัดลอกคำสั่งแล้ว'); }
+  catch { toast('คัดลอกไม่ได้ — กดค้างที่ข้อความเพื่อ copy เอง'); }
+}
+function reviewPastedText() {
+  const text = document.getElementById('pasteText').value;
+  const parsed = parsePasted(text);
+  if (!parsed.rows.length) return toast('ไม่พบแถวที่มี HN หรือชื่อ');
+  state.review = { source: 'text', rows: parsed.rows, counts: parsed.counts, unclear: parsed.unclear, text, date: '', clinic: state.clinic, forDate: state.date };
+  document.getElementById('pasteText').value = '';
+  togglePaste(false);
+  renderReview();
+  document.getElementById('review').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 /* ================= รูป: ย่อ + อัปโหลด ================= */
 function compressImage(file) {
   return new Promise((resolve, reject) => {
@@ -326,25 +400,31 @@ function renderReview() {
     const dateWarn = r.date && r.date !== r.forDate
       ? `<p style="color:var(--accent);font-size:13px">ในรูปเป็นวันที่ ${thaiDate(r.date)} แต่ตอนนี้เลือกวันที่ ${thaiDate(r.forDate)} อยู่ <button class="mini" style="color:var(--brand2)" onclick="useOcrDate()">ใช้วันที่ตามรูป</button></p>` : '';
     const c = r.counts || {}, n = r.rows.length;
-    const cntWarn = (c.hn !== n || c.name !== n || c.age !== n)
+    const isText = r.source === 'text';
+    const cntWarn = isText
+      ? ((r.unclear ? `<p style="color:var(--accent);font-size:13px">⚠️ มี ${r.unclear} ช่องที่อ่านไม่ชัด (มี ?) — แก้ให้ถูกก่อนเพิ่มเข้า list</p>` : '') +
+         (c.hn !== n || c.name !== n || c.age !== n ? `<p style="color:var(--accent);font-size:13px">⚠️ มีช่องว่าง: HN ${c.hn} · ชื่อ ${c.name} · อายุ ${c.age} จาก ${n} แถว</p>` : ''))
+      : (c.hn !== n || c.name !== n || c.age !== n)
       ? `<p style="color:var(--accent);font-size:13px">⚠️ OCR อ่านได้ HN ${c.hn} · ชื่อ ${c.name} · อายุ ${c.age} จาก ${n} แถว — ช่องที่ไม่ครบอาจเลื่อนคู่กัน กรุณาเทียบกับรูป${(c.name !== c.hn || c.age !== n) ? ` (เว้นช่อง${[c.name !== c.hn ? 'ชื่อ' : '', c.age !== n ? 'อายุ' : ''].filter(Boolean).join('และ')}ว่างไว้ให้กรอกเอง เพื่อไม่ให้ไปอยู่ผิดคน)` : ''}</p>` : '';
     body = dateWarn + cntWarn + (r.ocrError ? `<p style="color:var(--accent);font-size:13px">OCR ไม่สำเร็จ: ${esc(r.ocrError)}</p>` : '') +
       `<p class="hint" style="margin-top:0">อ่านได้ ${r.rows.length} เคส — แก้ตรงที่ผิดได้เลย แล้วกดเพิ่มเข้า list</p>
       <table class="rv"><tr><th></th><th>HN</th><th>ชื่อ</th><th>อายุ</th></tr>
       ${r.rows.map((x, i) => `<tr>
         <td><input type="checkbox" ${x.use ? 'checked' : ''} onchange="state.review.rows[${i}].use=this.checked"></td>
-        <td><input type="text" inputmode="numeric" class="${x.hn ? '' : 'miss'}" value="${esc(x.hn)}" oninput="state.review.rows[${i}].hn=this.value"></td>
-        <td><input type="text" class="${x.name ? '' : 'miss'}" value="${esc(x.name)}" oninput="state.review.rows[${i}].name=this.value"></td>
-        <td style="width:60px"><input type="text" inputmode="numeric" class="${x.age ? '' : 'miss'}" value="${esc(x.age)}" oninput="state.review.rows[${i}].age=this.value"></td></tr>`).join('')}
+        <td><input type="text" inputmode="numeric" class="${x.hn && !x.hn.includes('?') ? '' : 'miss'}" value="${esc(x.hn)}" oninput="state.review.rows[${i}].hn=this.value"></td>
+        <td><input type="text" class="${x.name && !x.name.includes('?') ? '' : 'miss'}" value="${esc(x.name)}" oninput="state.review.rows[${i}].name=this.value"></td>
+        <td style="width:60px"><input type="text" inputmode="numeric" class="${x.age && !x.age.includes('?') ? '' : 'miss'}" value="${esc(x.age)}" oninput="state.review.rows[${i}].age=this.value"></td></tr>`).join('')}
       </table>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
         <button class="btn" onclick="confirmReview()">✓ เพิ่มเข้า list</button>
         <button class="btn ghost" onclick="addReviewRow()">＋ แถว</button>
         <button class="btn ghost" onclick="state.review=null;renderReview()">ปิด</button>
       </div>
-      <details><summary>ดูข้อความที่ OCR อ่านได้</summary><pre class="raw">${esc(r.text || '(ว่าง)')}</pre></details>`;
+      <details><summary>${isText ? 'ดูข้อความที่วาง' : 'ดูข้อความที่ OCR อ่านได้'}</summary><pre class="raw">${esc(r.text || '(ว่าง)')}</pre></details>`;
   }
-  el.innerHTML = `<div class="panel"><h3>รูปตาราง <span class="hint">(${r.kb} KB)</span></h3>
+  el.innerHTML = r.source === 'text'
+    ? `<div class="panel"><h3>ข้อความตารางที่วาง</h3>${body}</div>`
+    : `<div class="panel"><h3>รูปตาราง <span class="hint">(${r.kb} KB)</span></h3>
     <img class="preview" src="${r.previewUrl}" alt="ตาราง">${body}</div>`;
 }
 function addReviewRow() { state.review.rows.push({ hn: '', name: '', age: '', use: true }); renderReview(); }
@@ -357,6 +437,7 @@ async function confirmReview() {
   const r = state.review;
   const cases = r.rows.filter(x => x.use && (x.hn.trim() || x.name.trim())).map(x => ({ hn: x.hn.trim(), name: x.name.trim(), age: x.age.trim() }));
   if (!cases.length) return toast('ไม่มีเคสที่เลือก');
+  if (cases.some(x => /\?/.test(x.hn + x.name + x.age))) return toast('ยังมีช่องที่มี ? อยู่ — แก้ให้ถูกก่อนครับ', 3000);
   try {
     const res = await api('addCases', { date: r.forDate, clinic: r.clinic, cases, imageId: r.imageId });
     toast(`เพิ่ม ${res.added} เคส` + (res.skipped ? ` (ข้าม HN ซ้ำ ${res.skipped})` : ''));
