@@ -238,7 +238,8 @@ async function api(action, payload = {}) {
 
 /* ================= OCR parser ================= */
 function parseOcr(text) {
-  const PREFIX = /^(นางสาว|นาง|นาย|น\s*\.\s*ส\s*\.?|ด\s*\.\s*ช\s*\.?|ด\s*\.\s*ญ\s*\.?|เด็กชาย|เด็กหญิง|พระ|ว่าที่|Mr\.?|Mrs\.?|Ms\.?|Miss)/i;
+  // คำนำหน้า: นาย/นาง/น.ส./ด.ช. + ยศหรือคำย่อแบบมีจุด เช่น ร.ต.ท. พล.ต.อ. จ.ส.ต. พ.อ. นพ. พญ. ดร. ม.ร.ว. (ตามด้วยชื่อภาษาไทย)
+  const PREFIX = /^(นางสาว|นาง|นาย|เด็กชาย|เด็กหญิง|พระ|ว่าที่|สามเณร|แม่ชี|คุณหญิง|หม่อม|พลทหาร|พลตำรวจ|Mr\.?|Mrs\.?|Ms\.?|Miss|(?:[ก-ฮ]{1,3}\s*\.\s*)+(?:\(\s*หญิง\s*\)\s*)?[ก-๙]{2})/i;
   const HEADER = /^(HN|ชื่อ|ชื่อผู้ป่วย|อายุ|ลำดับ|ที่)$/i;
   const hns = [], names = [], ages = [];
   let date = '', lastWasName = false;
@@ -265,7 +266,9 @@ function parseOcr(text) {
   const n = Math.max(hns.length, names.length), rows = [];
   // ถ้าอายุอ่านได้ไม่ครบ อย่าจับคู่ให้ (จะเลื่อนผิดทั้งแถบ) — เว้นว่างให้กรอกเอง
   const agesOk = ages.length === n;
-  for (let i = 0; i < n; i++) rows.push({ hn: hns[i] || '', name: (names[i] || '').replace(/\s*\.\s*/g, '.'), age: agesOk ? (ages[i] || '') : '', use: true });
+  // ชื่อก็เหมือนกัน ถ้าจำนวนไม่ตรงกับ HN อย่าจับคู่ตามลำดับ (ชื่อจะไปอยู่ผิด HN) — เว้นว่างให้กรอกเอง
+  const namesOk = names.length === hns.length;
+  for (let i = 0; i < n; i++) rows.push({ hn: hns[i] || '', name: namesOk ? (names[i] || '').replace(/\s*\.\s*/g, '.') : '', age: agesOk ? (ages[i] || '') : '', use: true });
   return { date, rows, counts: { hn: hns.length, name: names.length, age: ages.length } };
 }
 
@@ -324,7 +327,7 @@ function renderReview() {
       ? `<p style="color:var(--accent);font-size:13px">ในรูปเป็นวันที่ ${thaiDate(r.date)} แต่ตอนนี้เลือกวันที่ ${thaiDate(r.forDate)} อยู่ <button class="mini" style="color:var(--brand2)" onclick="useOcrDate()">ใช้วันที่ตามรูป</button></p>` : '';
     const c = r.counts || {}, n = r.rows.length;
     const cntWarn = (c.hn !== n || c.name !== n || c.age !== n)
-      ? `<p style="color:var(--accent);font-size:13px">⚠️ OCR อ่านได้ HN ${c.hn} · ชื่อ ${c.name} · อายุ ${c.age} จาก ${n} แถว — ช่องที่ไม่ครบอาจเลื่อนคู่กัน กรุณาเทียบกับรูป${c.age !== n ? ' (เว้นช่องอายุว่างไว้ให้กรอกเอง)' : ''}</p>` : '';
+      ? `<p style="color:var(--accent);font-size:13px">⚠️ OCR อ่านได้ HN ${c.hn} · ชื่อ ${c.name} · อายุ ${c.age} จาก ${n} แถว — ช่องที่ไม่ครบอาจเลื่อนคู่กัน กรุณาเทียบกับรูป${(c.name !== c.hn || c.age !== n) ? ` (เว้นช่อง${[c.name !== c.hn ? 'ชื่อ' : '', c.age !== n ? 'อายุ' : ''].filter(Boolean).join('และ')}ว่างไว้ให้กรอกเอง เพื่อไม่ให้ไปอยู่ผิดคน)` : ''}</p>` : '';
     body = dateWarn + cntWarn + (r.ocrError ? `<p style="color:var(--accent);font-size:13px">OCR ไม่สำเร็จ: ${esc(r.ocrError)}</p>` : '') +
       `<p class="hint" style="margin-top:0">อ่านได้ ${r.rows.length} เคส — แก้ตรงที่ผิดได้เลย แล้วกดเพิ่มเข้า list</p>
       <table class="rv"><tr><th></th><th>HN</th><th>ชื่อ</th><th>อายุ</th></tr>
